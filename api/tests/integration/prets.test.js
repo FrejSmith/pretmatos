@@ -52,4 +52,12 @@ describe('Les prêts, avec MySQL', () => {
     const liste = await request(app).get('/api/materiels');
     expect(liste.body.find((m) => m.id === 3).disponible).toBe(true);
   });
+
+  it('refuse de rendre deux fois le même prêt (409)', async () => {
+    const pret = await request(app).post('/api/prets').send({ materielId: 4, emprunteur: 'Inès' });
+    const premier = await request(app).put(`/api/prets/${pret.body.id}/retour`);
+    expect(premier.status).toBe(200);
+    const second = await request(app).put(`/api/prets/${pret.body.id}/retour`);
+    expect(second.status).toBe(409);
+  });
 });
