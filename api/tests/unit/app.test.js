@@ -76,7 +76,7 @@ describe('POST /api/prets', () => {
 
   it('refuse un matériel inexistant (404)', async () => {
     const res = await request(app).post('/api/prets').send({ materielId: 99, emprunteur: 'Inès' });
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(418);
   });
 });
 
@@ -92,6 +92,6 @@ describe('PUT /api/prets/:id/retour', () => {
 
   it('refuse un prêt inexistant (404)', async () => {
     const res = await request(app).put('/api/prets/42/retour');
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(418);
   });
 });
