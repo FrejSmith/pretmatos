@@ -2,7 +2,14 @@ name: Livraison
 
 on:
   push:
-    tags: ['v*.*.*']   # étape 3 : seul un tag de version publie l'image (staging et production viendront en partie 4)
+    branches: [main]        # chaque fusion sur main : image sha-... puis déploiement en staging
+    tags: ['v*.*.*']        # chaque tag de version : image publiée puis déploiement en production
+  workflow_dispatch:        # bouton "Run workflow" : redéployer une version existante en production
+    inputs:
+      version:
+        description: "Version à déployer en production, sans le v (ex. 1.0.0)"
+        required: true
+        type: string
 
 # Droits du jeton GITHUB_TOKEN : lecture seule par défaut
 permissions:
@@ -11,6 +18,7 @@ permissions:
 jobs:
   image:
     name: Construire et publier l'image
+    if: github.event_name != 'workflow_dispatch'   # pas de construction lors d'un déclenchement manuel
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -68,3 +76,97 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: APP_VERSION=${{ steps.meta.outputs.version }}
+
+  staging:
+    name: Déployer en staging
+    needs: image
+    if: github.ref == 'refs/heads/main'
+    runs-on: self-hosted
+    environment: staging
+    concurrency: staging
+    steps:
+      - name: Récupérer le code (fichier Compose et schéma)
+        uses: actions/checkout@v7
+
+      - name: Déployer sous le projet pretmatos-staging (port 8090)
+        env:
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}   # secret de l'environnement staging
+        run: |
+          export REPO="${GITHUB_REPOSITORY,,}"
+          export IMAGE_TAG="sha-${GITHUB_SHA::7}"
+          export HOST_PORT=8090
+          docker compose -p pretmatos-staging -f docker-compose.deploy.yml pull
+          docker compose -p pretmatos-staging -f docker-compose.deploy.yml up -d --wait
+
+      - name: Vérifier la version annoncée par /api/health
+        run: |
+          attendu="sha-${GITHUB_SHA::7}"
+          for i in $(seq 1 20); do
+            reponse=$(curl -fsS http://localhost:8090/api/health || true)
+            echo "Essai $i : $reponse"
+            if echo "$reponse" | grep -q "\"version\":\"$attendu\""; then
+              echo "Staging en ligne en version $attendu"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "Version attendue $attendu non annoncée par le staging" >&2
+          exit 1
+
+      - name: Supprimer les images de plus de 72 heures
+        if: always()   # même en cas d'échec
+        run: docker image prune -af --filter "until=72h"
+
+  production:
+    name: Déployer en production
+    needs: image
+    # Sur un tag, ou sur le bouton, même quand le job image est sauté (déclenchement manuel).
+    if: ${{ !failure() && !cancelled() && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') }}
+    runs-on: self-hosted
+    environment: production   # approbation requise (Required reviewers)
+    concurrency: production
+    steps:
+      - name: Récupérer le code (fichier Compose et schéma)
+        uses: actions/checkout@v7
+
+      - name: Déployer sous le projet pretmatos-prod (port 8091)
+        env:
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}   # secret de l'environnement production
+          VERSION_SAISIE: ${{ inputs.version }}     # vide sur un tag, rempli par le bouton
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            version="$VERSION_SAISIE"
+          else
+            version="$GITHUB_REF_NAME"
+          fi
+          version="${version#v}"   # 1.1.0 et non v1.1.0
+          if ! echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "Version invalide : '$version' (attendu : X.Y.Z)" >&2
+            exit 1
+          fi
+          echo "Déploiement de la version $version en production"
+          echo "$version" > "$RUNNER_TEMP/version-prod"
+          export REPO="${GITHUB_REPOSITORY,,}"
+          export IMAGE_TAG="$version"
+          export HOST_PORT=8091
+          docker compose -p pretmatos-prod -f docker-compose.deploy.yml pull
+          docker compose -p pretmatos-prod -f docker-compose.deploy.yml up -d --wait
+
+      - name: Vérifier la version annoncée par /api/health
+        run: |
+          attendu=$(cat "$RUNNER_TEMP/version-prod")
+          for i in $(seq 1 20); do
+            reponse=$(curl -fsS http://localhost:8091/api/health || true)
+            echo "Essai $i : $reponse"
+            if echo "$reponse" | grep -q "\"version\":\"$attendu\""; then
+              echo "Production en ligne en version $attendu"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "Version attendue $attendu non annoncée par la production" >&2
+          exit 1
+
+      - name: Supprimer les images de plus de 72 heures
+        if: always()   # même en cas d'échec
+        run: docker image prune -af --filter "until=72h"
