@@ -1,0 +1,39 @@
+# Déploiement sur la VM (staging et production). Variables attendues : REPO, IMAGE_TAG, HOST_PORT, DB_PASSWORD
+# Le même fichier sert aux deux environnements : le nom de projet (-p) et les variables les distinguent.
+services:
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: pretmatos
+      MYSQL_USER: pretmatos
+      MYSQL_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant}
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"   # mot de passe root aléatoire, jamais utilisé
+    volumes:
+      # Exécuté une seule fois, au premier démarrage d'un volume vide
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+      - pretmatos-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    image: ghcr.io/${REPO:?REPO manquant}-api:${IMAGE_TAG:?IMAGE_TAG manquant}
+    environment:
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_USER: pretmatos
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant}
+      DB_NAME: pretmatos
+      DB_ALLOW_PUBLIC_KEY_RETRIEVAL: "true"   # réseau privé Compose, voir api/src/db.js
+    ports:
+      - "${HOST_PORT:?HOST_PORT manquant}:3000"
+    depends_on:
+      db:
+        condition: service_healthy   # l'API ne démarre qu'une fois la base saine
+    restart: unless-stopped
+
+volumes:
+  pretmatos-data:
