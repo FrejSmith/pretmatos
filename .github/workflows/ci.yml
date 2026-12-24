@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  pull_request:        # à chaque pull request
+  push:
+    branches: [main]   # et à chaque push sur main
+
+# Droits minimaux du jeton : lecture du code seulement. Aucun secret n'est utilisé.
+permissions:
+  contents: read
+
+jobs:
+  qualite:
+    name: Lint et tests unitaires
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api   # les commandes "run" s'exécutent dans api/
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v7
+
+      - name: Installer Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Tests unitaires et seuil de couverture (70 % des lignes)
+        run: npm run coverage   # lance les tests unitaires ; échoue sous le seuil de vitest.config.js
+
+  integration:
+    name: Tests d'intégration (MySQL)
+    needs: qualite             # ne démarre que si le lint et les tests unitaires sont verts
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          # Mot de passe d'une base vide, créée pour ce job et détruite à sa fin :
+          # ce n'est le mot de passe d'aucun vrai environnement.
+          MYSQL_ROOT_PASSWORD: ci-only-root-password
+          MYSQL_DATABASE: app_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_USER: root
+      DB_PASSWORD: ci-only-root-password
+      DB_NAME: app_test
+      DB_ALLOW_PUBLIC_KEY_RETRIEVAL: true   # authentification MySQL 8.4 sans TLS (voir api/src/db.js)
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v7
+
+      - name: Installer Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+
+      - name: Installer les dépendances
+        run: npm ci
+        working-directory: api
+
+      - name: Initialiser la base avec le schéma
+        # Le conteneur de service démarre avant le checkout : il ne voit pas db/schema.sql.
+        # On exécute donc le script depuis la machine du job, avec le client mysql.
+        run: mysql -h 127.0.0.1 -P 3306 -u root -p"$DB_PASSWORD" app_test < db/schema.sql
+
+      - name: Tests d'intégration
+        run: npm run test:integration
+        working-directory: api

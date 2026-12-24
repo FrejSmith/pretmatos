@@ -10,6 +10,10 @@ export default defineConfig({
       include: ['src/**/*.js'],
       // Le serveur et l'accès à MySQL sont couverts par les tests d'intégration.
       exclude: ['src/server.js', 'src/db.js', 'src/repo.js'],
+      // Seuil de couverture : `npm run coverage` échoue si moins de 70 % des lignes sont couvertes.
+      thresholds: {
+        lines: 70,
+      },
     },
   },
 });
