@@ -108,3 +108,7 @@ Vérifié avec `curl` sur le port 8091 : `{"status":"ok","version":"1.0.0"}`, sa
 - Les mots de passe de développement restent dans l'historique Git.
 - Les accents du jeu de données sont encore mal encodés.
 - La PR Dependabot n°7 (Node 26) reste à étudier.
+
+## SonarCloud
+
+SonarCloud était installé sur mon compte GitHub depuis un TP précédent et il a analysé ce dépôt automatiquement. Son check échouait sur les fichiers de documentation. Il n'est pas demandé par l'énoncé et n'est pas un check obligatoire de la règle de protection de main. J'ai donc désactivé l'analyse automatique pour pretmatos. La croix rouge visible sur le commit de fusion de la PR n°10 vient de ce check et non de la CI de l'évaluation.
