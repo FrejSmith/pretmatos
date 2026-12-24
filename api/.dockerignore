@@ -1,0 +1,11 @@
+node_modules
+coverage
+tests
+.env
+.git
+.gitignore
+*.md
+Dockerfile
+.dockerignore
+eslint.config.js
+vitest.config.js
