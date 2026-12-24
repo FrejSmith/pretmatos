@@ -16,7 +16,7 @@ export function createApp({ repo, version = 'dev' }) {
   // Route de santé : utilisée par Docker, par le pipeline et par les vérifications
   // après déploiement.
   app.get('/api/health', (req, res) => {
-    res.json({ status: 'ok', version });
+    res.json({ status: 'ok', service: 'pretmatos', version });
   });
 
   app.get('/api/materiels', async (req, res) => {

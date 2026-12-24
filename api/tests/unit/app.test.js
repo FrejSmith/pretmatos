@@ -43,7 +43,7 @@ describe('GET /api/health', () => {
   it('répond ok avec la version', async () => {
     const res = await request(app).get('/api/health');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ status: 'ok', version: '9.9.9' });
+    expect(res.body).toEqual({ status: 'ok', service: 'pretmatos', version: '9.9.9' });
   });
 });
 
