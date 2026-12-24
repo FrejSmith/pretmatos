@@ -17,6 +17,8 @@ services:
   api:
     build: ./api
     env_file: .env
+    environment:
+      DB_ALLOW_PUBLIC_KEY_RETRIEVAL: "true"   # voir api/src/db.js
     ports:
       - "3000:3000"
     depends_on:
