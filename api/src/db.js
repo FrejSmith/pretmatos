@@ -8,6 +8,10 @@ export function createPool() {
     user: process.env.DB_USER,
     password: process.env.DB_PASSWORD,
     database: process.env.DB_NAME,
+    // MySQL 8.4 authentifie par défaut avec caching_sha2_password : sans TLS, mysql2 refuse de
+    // récupérer la clé publique du serveur, sauf demande explicite. On l'active par variable
+    // d'environnement, pour les connexions sur le réseau privé de Docker et de la CI.
+    allowPublicKeyRetrieval: process.env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL === 'true',
     waitForConnections: true,
     connectionLimit: 5,
   });
