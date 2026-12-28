@@ -1,6 +1,6 @@
 # Image de l'API PrêtMatos.
 # Base : version majeure de Node figée (22), variante alpine (légère).
-FROM node:22-alpine
+FROM node:26-alpine
 
 # Correctifs de sécurité du système de l'image (scan Trivy)
 RUN apk upgrade --no-cache
